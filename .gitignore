@@ -1,0 +1,14 @@
+# Allowlist: everything is ignored unless listed below, so runtime data, .env files and secrets
+# created by `docker compose up` inside a checkout (e.g. on a test VM) can never be committed.
+/*
+!/.gitignore
+!/.githooks/
+!/LICENSE
+!/README.md
+!/host/
+!/scripts/
+
+!/services/
+/services/*/*
+!/services/*/compose.yaml
+!/services/*/*.example
