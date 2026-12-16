@@ -1,0 +1,3 @@
+# Append to /etc/aliases: mail to root and the admin user ends in the Telegram relay.
+root: admin@example.com
+admin: admin@example.com

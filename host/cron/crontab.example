@@ -1,0 +1,9 @@
+# Backup schedule. Paths assume the repository is cloned at /opt/piggy-stash. Cron mails any output to the
+# user, and msmtp relays it to Telegram (host/msmtp): a failing script becomes an alert.
+
+# Admin user (docker group): crontab -e
+0 0 * * * /bin/bash /opt/piggy-stash/scripts/backup-vaultwarden.sh
+30 1 * * * /bin/bash /opt/piggy-stash/scripts/backup-postgres.sh
+
+# root: sudo crontab -e. Level 2 (Drive) only runs if level 1 succeeded.
+0 2 * * * /bin/bash /opt/piggy-stash/scripts/backup-rsync.sh && /bin/bash /opt/piggy-stash/scripts/backup-rclone.sh
