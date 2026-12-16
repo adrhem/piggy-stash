@@ -1,0 +1,30 @@
+# AppArmor profile used by every container (security_opt: apparmor:docker-proxmox).
+# Install: sudo cp docker-proxmox /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/docker-proxmox
+abi <abi/4.0>,
+#include <tunables/global>
+
+profile docker-proxmox flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+
+  file,
+  capability,
+
+  # --- Network ---
+  network,
+  network unix,
+  unix,
+
+  # --- Signals and ptrace (same as docker-default) ---
+  # Without these, docker stop cannot deliver SIGTERM/SIGINT and ends with SIGKILL
+  # (exit 137): PostgreSQL shut down uncleanly on every stop/restart.
+  signal (receive) peer=unconfined,
+  signal (receive) peer=runc,
+  signal (receive) peer=crun,
+  signal (send,receive) peer=docker-proxmox,
+  ptrace (trace,read,tracedby,readby) peer=docker-proxmox,
+
+  # --- Denials ---
+  deny /sys/devices/virtual/powercap/** w,
+  deny /sys/kernel/security/** w,
+}

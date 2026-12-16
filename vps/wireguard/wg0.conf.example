@@ -1,0 +1,25 @@
+# /etc/wireguard/wg0.conf on the VPS (root 600). Route B, public side.
+# Cloud firewall (e.g. Azure NSG): allow only 51820/udp (WireGuard), 443/tcp (HTTPS) and SSH from your IP.
+# DNS: point the media hostnames (Immich, Jellyfin) to the VPS public IP.
+[Interface]
+PrivateKey = <vps-private-key>
+Address = 10.0.0.1/24
+ListenPort = 51820
+# Forward HTTPS to the home reverse proxy without decrypting it: TLS ends at home, never on the VPS.
+# eth0 = the VPS public interface (check with: ip route get 1.1.1.1).
+# Limit: MASQUERADE hides the client IP, so the home proxy and CrowdSec see every route B client as 10.0.0.1
+# (private, whitelisted by CrowdSec): route B has no intrusion blocking. Fix: policy routing on the home side.
+PostUp = sysctl -q -w net.ipv4.ip_forward=1
+PostUp = iptables -t nat -A PREROUTING -i eth0 -p tcp --dport 443 -j DNAT --to-destination 10.0.0.2:443
+PostUp = iptables -t nat -A POSTROUTING -o %i -j MASQUERADE
+PostUp = iptables -A FORWARD -i eth0 -o %i -p tcp --dport 443 -j ACCEPT
+PostUp = iptables -A FORWARD -i %i -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+PostDown = iptables -t nat -D PREROUTING -i eth0 -p tcp --dport 443 -j DNAT --to-destination 10.0.0.2:443
+PostDown = iptables -t nat -D POSTROUTING -o %i -j MASQUERADE
+PostDown = iptables -D FORWARD -i eth0 -o %i -p tcp --dport 443 -j ACCEPT
+PostDown = iptables -D FORWARD -i %i -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+[Peer]
+PublicKey = <home-public-key>
+# No Endpoint: the home server is behind CGNAT and always dials in.
+AllowedIPs = 10.0.0.2/32

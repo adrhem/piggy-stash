@@ -1,0 +1,18 @@
+# /etc/systemd/system/cloudflared.service, for cloudflared installed from Cloudflare's apt repository.
+# Remotely managed tunnel: public hostnames are set in the Cloudflare dashboard, so there is no config.yml.
+[Unit]
+Description=cloudflared
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+TimeoutStartSec=15
+Type=notify
+# Token in /etc/cloudflared/token (root:root 600), not on the command line: it never shows in `ps` or in this
+# world-readable file.
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run --token-file /etc/cloudflared/token
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+# /etc/wireguard/wg0.conf (root 600). Route B, home side: the home server dials out to the VPS, so it works
+# behind CGNAT. Keys: wg genkey | tee privatekey | wg pubkey > publickey
+[Interface]
+PrivateKey = <home-private-key>
+Address = 10.0.0.2/24
+# The tunnel only reaches the reverse proxy (HTTPS). Everything listening on all interfaces (SSH, Samba, DNS...)
+# would otherwise be reachable from the VPS. DOCKER-USER covers published container ports, INPUT host services.
+# DOCKER-USER exists only while Docker runs: see host/systemd/wg-quick@wg0.service.d/override.conf.
+PostUp = iptables -I DOCKER-USER -i %i -j DROP
+PostUp = iptables -I DOCKER-USER -i %i -p tcp --dport 443 -j RETURN
+PostUp = iptables -I INPUT -i %i -j DROP
+PostDown = iptables -D DOCKER-USER -i %i -p tcp --dport 443 -j RETURN
+PostDown = iptables -D DOCKER-USER -i %i -j DROP
+PostDown = iptables -D INPUT -i %i -j DROP
+
+[Peer]
+PublicKey = <vps-public-key>
+Endpoint = <vps-public-ip>:51820
+# Only the VPS tunnel address: the VPS masquerades forwarded traffic, so replies go back through the tunnel.
+AllowedIPs = 10.0.0.1/32
+# Keeps the CGNAT mapping open so the VPS can always reach the home server.
+PersistentKeepalive = 25

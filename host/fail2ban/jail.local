@@ -1,0 +1,8 @@
+# /etc/fail2ban/jail.local. Debian's jail.d/defaults-debian.conf already sets banaction = nftables.
+[DEFAULT]
+# Loopback and your LAN: never ban local admins.
+ignoreip = 127.0.0.1/8 192.168.1.0/24
+backend = systemd
+
+[sshd]
+enabled = true
