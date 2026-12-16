@@ -1,0 +1,26 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    user: ${JELLYFIN_UID}:${JELLYFIN_GID}
+    group_add:
+      - '${RENDER_GID}'  # access to the GPU render node
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    container_name: jellyfin
+    hostname: piggy-stash-jellyfin
+    ports:
+      - 172.17.0.1:8096:8096
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - type: bind
+        source: /mnt/hdd-data/multimedia/
+        target: /media
+    restart: 'unless-stopped'
+    security_opt:
+      - apparmor:docker-proxmox
+    environment:
+      - JELLYFIN_PublishedServerUrl=${JELLYFIN_PUBLISHED_URL}
+      - TZ=America/Mexico_City
+    tmpfs:
+      - /transcode:size=8G,mode=1700,uid=${JELLYFIN_UID},gid=${JELLYFIN_GID}

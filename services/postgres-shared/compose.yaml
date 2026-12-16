@@ -1,0 +1,39 @@
+# One PostgreSQL instance shared by Immich and Vaultwarden.
+# Create the network first: docker network create postgres-net
+# Image source: https://github.com/adrhem/postgres-pgvector-vectorchord (PostgreSQL + pgvector + VectorChord for Immich)
+name: postgres-shared
+services:
+  db:
+    image: ghcr.io/adrhem/postgres-pgvector-vectorchord:18
+    restart: unless-stopped
+    container_name: db
+    env_file:
+      - postgres.env
+    # Password in a file, not in the environment. Only read when initializing an empty cluster (restore).
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      # Bind mount on the NVMe, outside /var/lib/docker, so pruning Docker cannot delete the databases.
+      - /srv/postgres:/var/lib/postgresql
+    security_opt:
+      - apparmor:docker-proxmox
+    networks:
+      - postgres-net
+    shm_size: 256mb
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password  # 600
+
+networks:
+  postgres-net:
+    external: true

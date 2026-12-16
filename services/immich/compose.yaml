@@ -1,0 +1,75 @@
+# Needs postgres-shared running (network postgres-net and the immich database).
+name: immich
+
+services:
+  immich-server:
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    security_opt:
+      - apparmor:docker-proxmox
+    devices:
+      - /dev/dri:/dev/dri  # Intel Quick Sync for transcoding
+    volumes:
+      - ${UPLOAD_LOCATION}:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+      - redis-socket:/run/valkey
+    env_file:
+      - .env
+    # Password in a file, not in the environment: container inspect through the socket proxy shows the environment.
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    ports:
+      - '172.17.0.1:2283:2283'
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      disable: false
+    networks:
+      - postgres-net
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}-openvino
+    security_opt:
+      - apparmor:docker-proxmox
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - model-cache:/cache
+      - redis-socket:/run/valkey
+    env_file:
+      - .env
+    restart: always
+    healthcheck:
+      disable: false
+    networks:
+      - postgres-net
+
+  # Unix socket only (--port 0): Valkey is not reachable over the network.
+  redis:
+    container_name: immich_redis
+    image: docker.io/valkey/valkey:9@sha256:3b55fbaa0cd93cf0d9d961f405e4dfcc70efe325e2d84da207a0a8e6d8fde4f9
+    command: valkey-server --unixsocket /run/valkey/redis.sock --unixsocketperm 777 --port 0
+    volumes:
+      - redis-socket:/run/valkey
+    healthcheck:
+      test: redis-cli -s /run/valkey/redis.sock ping || exit 1
+    restart: always
+    security_opt:
+      - apparmor:docker-proxmox
+
+secrets:
+  db_password:
+    file: ./secrets/db_password  # 600, same password as the immich role in postgres-shared
+
+volumes:
+  model-cache:
+  redis-socket:
+
+networks:
+  postgres-net:
+    external: true

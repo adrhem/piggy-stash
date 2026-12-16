@@ -1,0 +1,75 @@
+# Create the network first: docker network create docker-socket-proxy-net
+services:
+  docker-socket-proxy:
+    # Read-only allowlist: what Homepage (list, inspect, stats), Diun (image inspect) and DockerEvents
+    # (events, inspect) use. CrowdSec adds logs through labels in its own compose.yaml.
+    # Limit: container inspect returns the environment, so secrets must go in *_FILE, not in env vars.
+    # Limit: CrowdSec can read the logs of any container (requests by ID, not by name).
+    image: wollomatic/socket-proxy:1
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    user: "65534:${DOCKER_GID}"  # nobody, host docker group
+    read_only: true
+    mem_limit: 64M
+    cap_drop:
+      - ALL
+    security_opt:
+      - apparmor:docker-proxmox
+      - no-new-privileges
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-socket-proxy-net
+    command:
+      - '-loglevel=info'
+      - '-listenip=0.0.0.0'
+      - '-allowfrom=homepage,diun,dockerevents-socat,crowdsec'
+      - '-allowGET=(/v1\.[0-9]+)?/(_ping|version|events|containers/json|containers/[^/]+/(json|stats)|images/.+/json)'
+      - '-proxycontainername=docker-socket-proxy'  # enables per-client lists (socket-proxy.allow.* labels)
+      - '-allowHEAD=(/v1\.[0-9]+)?/_ping'
+      - '-watchdoginterval=3600'
+      - '-stoponwatchdog'
+      - '-shutdowngracetime=5'
+
+  # DockerEvents only speaks to a Unix socket: socat bridges it to the proxy over TCP.
+  socat:
+    image: alpine/socat:latest
+    container_name: dockerevents-socat
+    restart: unless-stopped
+    depends_on:
+      - docker-socket-proxy
+    security_opt:
+      - apparmor:docker-proxmox
+    networks:
+      - docker-socket-proxy-net
+    volumes:
+      - docker-sock:/run/docker
+    command: >
+      UNIX-LISTEN:/run/docker/docker.sock,fork,mode=666,unlink-early
+      TCP-CONNECT:docker-socket-proxy:2375
+
+  dockerevents:
+    image: julyighor/dockerevents:latest
+    container_name: dockerevents
+    restart: unless-stopped
+    depends_on:
+      - socat
+    volumes:
+      - docker-sock:/run/docker:ro
+      - /etc/hostname:/etc/hostname:ro
+    security_opt:
+      - apparmor:docker-proxmox
+    env_file:
+      - .env
+    environment:
+      DOCKER_SOCKET: /run/docker/docker.sock
+      TIMEZONE: America/Mexico_City
+      FILTER_EXITCODE: +(*)
+      FILTER_RESTART_POLICY: +(*)
+
+volumes:
+  docker-sock:
+
+networks:
+  docker-socket-proxy-net:
+    external: true

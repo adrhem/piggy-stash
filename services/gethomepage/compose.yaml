@@ -1,0 +1,25 @@
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    restart: unless-stopped
+    security_opt:
+      - apparmor:docker-proxmox
+    ports:
+      - 172.17.0.1:3001:3000
+    volumes:
+      - ./config:/app/config
+      - /srv/homepage-disk-stats:/host:ro
+      # Empty folder on the data pool: the disk widget only needs statfs, not the data
+      # (mounting the whole pool let Homepage, as root, read the backup mirror and its secrets).
+      - /mnt/hdd-data/.homepage-stat:/hdd-data:ro
+    networks:
+      - docker-socket-proxy-net
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: $ALLOWED_HOSTS
+      PUID: $PUID
+      PGID: $PGID
+
+networks:
+  docker-socket-proxy-net:
+    external: true

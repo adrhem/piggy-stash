@@ -1,0 +1,74 @@
+# Start after nginx-proxy-manager and vaultwarden: it reads their logs and the vaultwarden-data volume.
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:latest
+    container_name: crowdsec
+    ports:
+      # Local API on the Docker bridge, used by the Cloudflare Worker bouncer.
+      - "172.17.0.1:8085:8080"
+    environment:
+      COLLECTIONS: "crowdsecurity/linux crowdsecurity/nginx-proxy-manager Dominic-Wagner/vaultwarden LePresidente/jellyfin gauth-fr/immich crowdsecurity/home-assistant"
+    volumes:
+      - ./crowdsec-db:/var/lib/crowdsec/data
+      - ./crowdsec-config:/etc/crowdsec
+      - ../nginx-proxy-manager/data/logs:/var/log/nginx:ro
+      - vaultwarden-data:/var/log/vaultwarden/:ro
+    networks:
+      - default
+      - docker-socket-proxy-net  # container logs via docker-socket-proxy (acquis.yaml, source: docker)
+    labels:
+      # Per-client allowlist in docker-socket-proxy: only CrowdSec may read container info and logs.
+      socket-proxy.allow.get: '(/v1\.[0-9]+)?/(_ping|version|info|events|containers/json|containers/[^/]+/(json|logs))'
+      socket-proxy.allow.head: '(/v1\.[0-9]+)?/_ping'
+    security_opt:
+      - apparmor:docker-proxmox
+    restart: unless-stopped
+
+  cloudflare-worker-bouncer:
+    image: crowdsecurity/cloudflare-worker-bouncer:latest
+    container_name: crowdsec-cloudflare-worker-bouncer
+    # The token is read inside the container: it never shows in argv, `docker inspect` or a user-readable file.
+    entrypoint: ["/bin/sh", "-c", "export CF_API_TOKEN=\"$$(cat /run/secrets/cf_token)\"; exec /usr/local/bin/crowdsec-cloudflare-worker-bouncer -c /etc/crowdsec/bouncers/crowdsec-cloudflare-worker-bouncer.yaml"]
+    env_file: .env
+    volumes:
+      # cp cloudflare-worker-bouncer.yaml.example cloudflare-worker-bouncer.yaml, then set your hostnames.
+      - ./cloudflare-worker-bouncer.yaml:/etc/crowdsec/bouncers/crowdsec-cloudflare-worker-bouncer.yaml:ro
+      # Cloudflare API token (Workers, KV, Zone), root:root 600.
+      - /etc/cloudflared/token-bouncer:/run/secrets/cf_token:ro
+    security_opt:
+      - apparmor:docker-proxmox
+    depends_on:
+      - crowdsec
+    restart: unless-stopped
+
+  cloudflare-fail-open:
+    # The bouncer recreates its Worker routes as fail closed on every start; this sets them back to fail open.
+    image: curlimages/curl:latest
+    container_name: crowdsec-cloudflare-fail-open
+    user: "0"  # to read the root-owned token; read-only container without capabilities
+    entrypoint: ["/bin/sh", "/cloudflare-fail-open.sh"]
+    environment:
+      CF_ZONE_ID: ${CF_ZONE_ID}  # only this variable from .env, not the bouncer key
+    volumes:
+      - ./cloudflare-fail-open.sh:/cloudflare-fail-open.sh:ro
+      - /etc/cloudflared/token-bouncer:/run/secrets/cf_token:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=1M,mode=700
+    cap_drop:
+      - ALL  # root owns the token, so no DAC_OVERRIDE is needed
+    security_opt:
+      - apparmor:docker-proxmox
+      - no-new-privileges
+    depends_on:
+      - cloudflare-worker-bouncer
+    restart: unless-stopped
+
+volumes:
+  vaultwarden-data:
+    external: true
+    name: vaultwarden-data
+
+networks:
+  docker-socket-proxy-net:
+    external: true

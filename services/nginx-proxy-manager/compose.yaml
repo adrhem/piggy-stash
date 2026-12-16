@@ -1,0 +1,16 @@
+name: nginx-proxy-manager
+
+services:
+  app:
+    image: 'jc21/nginx-proxy-manager:latest'
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    security_opt:
+      - apparmor:docker-proxmox
+    ports:
+      - '80:80'
+      - '443:443'
+      - '172.17.0.1:81:81'  # admin UI, Docker bridge only
+    volumes:
+      - ./data:/data  # also read by CrowdSec (data/logs)
+      - ./letsencrypt:/etc/letsencrypt

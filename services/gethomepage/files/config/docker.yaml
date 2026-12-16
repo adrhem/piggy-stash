@@ -1,0 +1,4 @@
+# Docker access only through the read-only socket proxy.
+piggystash-docker:
+  host: docker-socket-proxy
+  port: 2375

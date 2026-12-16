@@ -12,3 +12,6 @@
 /services/*/*
 !/services/*/compose.yaml
 !/services/*/*.example
+!/services/*/*.sh
+# Config files copied into the service folder before the first start (cp -rn files/. .)
+!/services/*/files/

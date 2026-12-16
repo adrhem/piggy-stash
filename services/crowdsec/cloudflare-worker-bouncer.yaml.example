@@ -1,0 +1,42 @@
+# No secrets here: ${...} is expanded from the container environment (.env and the entrypoint in compose.yaml).
+crowdsec_config:
+  lapi_url: http://172.17.0.1:8085
+  lapi_key: ${API_KEY}
+  update_frequency: 10s
+  include_scenarios_containing: []
+  exclude_scenarios_containing: []
+  # Local decisions only: the community blocklist (10k+ IPs) exceeds the free Workers/KV limits.
+  only_include_decisions_from: ["crowdsec", "cscli"]
+  key_path: ""
+  cert_path: ""
+  ca_cert_path: ""
+
+cloudflare_config:
+  accounts:
+    - id: ${CF_ACCOUNT_ID}
+      zones:
+        - zone_id: ${CF_ZONE_ID}
+          actions:
+            - ban
+          default_action: ban
+          # Only the hostnames published through the tunnel; the rest is LAN-only and never reaches Cloudflare.
+          routes_to_protect:
+            - homeassistant.example.com/*
+            - immich.example.com/*
+            - jellyfin.example.com/*
+            - vaultwarden.example.com/*
+          turnstile:
+            enabled: false
+      token: ${CF_API_TOKEN}
+      account_name: homelab
+      ip_list_prefix: crowdsec
+      default_action: ban
+      total_ip_list_capacity: 5000
+
+log_mode: stdout
+log_level: info
+
+prometheus:
+  enabled: false
+  listen_addr: 0.0.0.0
+  listen_port: "2112"

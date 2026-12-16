@@ -1,0 +1,31 @@
+filenames:
+  - /var/log/nginx/*.log
+labels:
+  type: nginx-proxy-manager
+---
+filenames:
+  - /var/log/vaultwarden/vaultwarden.log
+labels:
+  type: Vaultwarden
+---
+# Container stdout through docker-socket-proxy.
+source: docker
+docker_host: tcp://docker-socket-proxy:2375
+container_name:
+  - jellyfin
+labels:
+  type: jellyfin
+---
+source: docker
+docker_host: tcp://docker-socket-proxy:2375
+container_name:
+  - immich_server
+labels:
+  type: immich
+---
+source: docker
+docker_host: tcp://docker-socket-proxy:2375
+container_name:
+  - homeassistant
+labels:
+  type: home-assistant

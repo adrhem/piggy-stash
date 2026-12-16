@@ -1,0 +1,14 @@
+# Local SMTP relay (Diun, cron mail) that forwards every message to Telegram.
+services:
+  smtp-to-telegram:
+    container_name: smtp-to-telegram
+    ports:
+      - "172.17.0.1:2525:2525"
+    security_opt:
+      - apparmor:docker-proxmox
+    image: "kostyaesmukov/smtp_to_telegram:latest"
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ST_TELEGRAM_MESSAGE_TEMPLATE: "From: {from}\\nTo: {to}\\nSubject: {subject}\\n\\n{body}"

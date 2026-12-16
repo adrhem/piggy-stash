@@ -1,0 +1,38 @@
+# Needs postgres-shared running (network postgres-net and the vaultwarden database).
+# Start before crowdsec: it creates the vaultwarden-data volume that CrowdSec reads.
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Secrets in files, not in the environment. Vaultwarden accepts VAR_FILE for any VAR; never set both.
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      PUSH_INSTALLATION_KEY_FILE: /run/secrets/push_installation_key
+    secrets:
+      - database_url
+      - push_installation_key
+    security_opt:
+      - apparmor:docker-proxmox
+    volumes:
+      - vaultwarden-data:/data/
+    ports:
+      - 172.17.0.1:6969:80
+    networks:
+      - postgres-net
+
+secrets:
+  database_url:
+    file: ./secrets/database_url  # 600: postgresql://vaultwarden:<password>@db:5432/vaultwarden
+  push_installation_key:
+    file: ./secrets/push_installation_key  # 600, from https://bitwarden.com/host
+
+volumes:
+  vaultwarden-data:
+    name: vaultwarden-data
+
+networks:
+  postgres-net:
+    external: true
